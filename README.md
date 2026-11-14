@@ -178,6 +178,9 @@ pytest
 Tests use temporary folders, a throwaway git identity and a local bare repository
 as the "remote"; they never touch your real diaries or config.
 
+Publishing a GitHub release uploads that version to PyPI
+(`.github/workflows/release.yml`, via PyPI trusted publishing).
+
 ## License
 
 MIT. See [LICENSE](https://github.com/216software/jotlog/blob/main/LICENSE).
