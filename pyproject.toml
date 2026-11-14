@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "W. Matthew Wilson" }]
 keywords = ["diary", "journal", "log", "notes", "events", "plain-text", "markdown"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -24,6 +25,11 @@ classifiers = [
 dependencies = [
     "PyYAML>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/216software/jotlog"
+Source = "https://github.com/216software/jotlog"
+Issues = "https://github.com/216software/jotlog/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

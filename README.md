@@ -19,12 +19,13 @@ NAME       LAYOUT   LAST ENTRY  STATE        PATH                REMOTE
 
 ## Install
 
-jotlog needs Python 3.11 or newer and `git`. It is not on PyPI yet; install
-from a checkout:
+jotlog needs Python 3.11 or newer and `git`.
 
 ```
-pipx install .          # or: pip install .
+pipx install jotlog     # or: pip install jotlog
 ```
+
+To run from a checkout instead: `pipx install .`
 
 ## Quick start
 
@@ -63,7 +64,7 @@ deliveries, experiments.
 ```
 jotlog init rentals --layout log
 jotlog new "Rent received, unit 2B" --type rent --field amount=1200 --field unit=2B
-jotlog new "Gate hinge repaired" --type repair --tag outdoor -m "Replaced both hinges." 
+jotlog new "Gate hinge repaired" --type repair --tag outdoor -m "Replaced both hinges."
 jotlog recent
 jotlog search hinge
 ```
@@ -179,4 +180,4 @@ as the "remote"; they never touch your real diaries or config.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/216software/jotlog/blob/main/LICENSE).
