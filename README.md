@@ -89,7 +89,9 @@ A command applies to the first of these that exists:
 
 1. `-d NAME` / `--diary NAME`
 2. the `JOTLOG_DIARY` environment variable
-3. the diary whose folder you are currently inside
+3. the diary whose folder you are currently inside, or the diary named by a
+   `.jotlog.toml` in the current folder or one above it (the nearest wins; see
+   [A diary inside a project](#a-diary-inside-a-project))
 4. the default diary (`jotlog default NAME`)
 5. the only diary you have
 
@@ -125,6 +127,49 @@ the way git does, so you can add your own (`jotlog report` runs `jotlog-report`)
   (`2026-03-04-alice.md`, `2026-03-04-bob.md`), so same-day writing never
   conflicts. The author is `$JOTLOG_AUTHOR`, else git's `user.name`, else `$USER`.
 * **`log`** needs no special setting: every record is its own file.
+
+## A diary inside a project
+
+A diary can live in a folder of a repository you already have, such as a
+development log kept next to a project's code:
+
+```
+cd ~/src/myproject
+jotlog init devlog --path log
+```
+
+jotlog sees that `log/` is inside an existing git repository, so it doesn't
+start a new one. Entries are committed to the project's repository, on
+whatever branch is checked out, and sync with the project's remote. Each
+commit contains only the entry, never your other changes.
+
+`init` also adds a `.jotlog.toml` at the top of the repository, pointing to
+the diary:
+
+```toml
+diary = "log"    # relative to this file
+```
+
+It is committed with the project, so `jotlog new` run anywhere in the project
+(in `src/`, say) uses the project's diary, on every clone, even where the
+diary isn't registered. If the project already has a `.jotlog.toml`, `init`
+leaves it alone. If it points to a folder that isn't a diary, jotlog stops with
+an error rather than falling back to your default diary.
+
+Because the diary shares the repository with your code, syncing holds back
+whenever it would also move your work, and warns instead (the entry is still
+saved and committed):
+
+* it **pulls only by fast-forward**, and not at all while files outside the
+  diary have uncommitted changes, so it never merges or rebases your code;
+* it **pushes only when every unpushed commit is the diary's own**, so your
+  code is never published before you push it yourself. Entries held back this
+  way go out the next time you `git push`;
+* it **pushes only to a branch the remote already has**. Entries written on a
+  branch you haven't pushed stay with that branch.
+
+A folder that isn't in any git repository works too (`jotlog add PATH`): entries
+are saved as files, with no commits and no syncing.
 
 ## Files
 

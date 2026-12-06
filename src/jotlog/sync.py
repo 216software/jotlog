@@ -1,4 +1,19 @@
-"""Keeping a diary in step with its remote, when it has one."""
+"""Keeping a diary in step with its remote, when it has one.
+
+A diary is usually its own git repository.  It can also be a folder inside a
+bigger one, such as a project keeping a log next to its code.  Then the diary
+shares the repository's history and remote, so syncing is careful never to
+move anyone else's work:
+
+* it pulls only when that is a fast-forward and there are no uncommitted
+  changes to other files, so it never rebases or merges your code;
+* it pushes only when every unpushed commit is the diary's own, so it never
+  publishes your code before you do, and only to a branch the remote already
+  has.
+
+When it holds back it raises SyncDeferred, which writing commands report as
+a warning: the entry is always saved and committed.
+"""
 
 from __future__ import annotations
 
@@ -6,9 +21,17 @@ import logging
 
 from . import gitops
 from .diary import Diary
-from .errors import JotlogError
+from .errors import JotlogError, SyncDeferred
 
 log = logging.getLogger("jotlog.sync")
+
+
+def in_shared_repo(diary: Diary) -> bool:
+    """Is this diary a folder inside a bigger repository?"""
+
+    root = gitops.repo_root(diary.path)
+
+    return root is not None and root != diary.path.resolve()
 
 
 def target(diary: Diary) -> tuple[str, str] | None:
@@ -17,6 +40,9 @@ def target(diary: Diary) -> tuple[str, str] | None:
     cfg = diary.config
 
     if not cfg.sync:
+        return None
+
+    if gitops.repo_root(diary.path) is None:
         return None
 
     remotes = gitops.remotes(diary.path)
@@ -48,7 +74,20 @@ def pull(diary: Diary, offline: bool = False) -> bool:
         log.debug("%s: no remote to pull from", diary.name)
         return False
 
-    return gitops.pull(diary.path, *tgt)
+    if not in_shared_repo(diary):
+        return gitops.pull(diary.path, *tgt)
+
+    if gitops.has_local_changes_outside(diary.path):
+        raise SyncDeferred(
+            "didn't pull, because files outside the diary have uncommitted "
+            "changes")
+
+    if not gitops.remote_has_branch(diary.path, *tgt):
+        return False
+
+    gitops.pull_fast_forward(diary.path, *tgt)
+
+    return True
 
 
 def push(diary: Diary, offline: bool = False) -> bool:
@@ -64,6 +103,20 @@ def push(diary: Diary, offline: bool = False) -> bool:
     if not gitops.has_commits(diary.path):
         return False
 
-    gitops.push(diary.path, *tgt)
+    remote, branch = tgt
+
+    if in_shared_repo(diary):
+        if not gitops.remote_has_branch(diary.path, remote, branch):
+            raise SyncDeferred(
+                "didn't push, because {0} has no branch {1!r} yet; the entry "
+                "will go with the branch when you push it".format(remote, branch))
+
+        if gitops.has_unpushed_commits_outside(diary.path, remote):
+            raise SyncDeferred(
+                "didn't push, because {0!r} has unpushed commits that change "
+                "files outside the diary; the entry will go with them when you "
+                "push them".format(branch))
+
+    gitops.push(diary.path, remote, branch)
 
     return True

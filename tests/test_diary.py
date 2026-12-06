@@ -94,3 +94,15 @@ def test_author_comes_from_env_then_git_then_user(tmp_path, monkeypatch):
 def test_a_missing_folder_is_reported(tmp_path):
     with pytest.raises(JotlogError, match="missing"):
         Diary("gone", tmp_path / "gone").config
+
+
+def test_find_diary_root_follows_a_pointer_and_nearest_wins(tmp_path):
+    DiaryConfig(title="d").save(tmp_path / "project" / "log")
+    (tmp_path / "project" / ".jotlog.toml").write_text('diary = "log"\n')
+    (tmp_path / "project" / "src" / "deep").mkdir(parents=True)
+
+    log = (tmp_path / "project" / "log").resolve()
+
+    assert find_diary_root(tmp_path / "project" / "src" / "deep") == log
+    assert find_diary_root(tmp_path / "project") == log
+    assert find_diary_root(tmp_path / "project" / "log") == log

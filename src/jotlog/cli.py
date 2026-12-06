@@ -16,8 +16,8 @@ from pathlib import Path
 import yaml
 
 from . import __version__, clock, config, entries, gitops, sync
-from .diary import LAYOUTS, Diary, DiaryConfig, config_file
-from .errors import JotlogError, RemoteUnreachable
+from .diary import LAYOUTS, Diary, DiaryConfig, config_file, pointer_file, write_pointer
+from .errors import JotlogError, RemoteUnreachable, SyncDeferred
 
 log = logging.getLogger("jotlog")
 
@@ -27,8 +27,9 @@ def warn(message: str) -> None:
 
 EPILOG = """\
 Which diary does a command use?  In order: -d NAME, $JOTLOG_DIARY, the
-diary whose folder you are inside, the default diary (`jotlog default`),
-or the only diary you have.
+diary whose folder you are inside (or the one a project's .jotlog.toml
+points to), the default diary (`jotlog default`), or the only diary you
+have.
 """
 
 
@@ -203,9 +204,21 @@ def cmd_init(args) -> int:
     if path.exists() and any(path.iterdir()):
         raise JotlogError("{0} already exists and isn't empty".format(path))
 
+    # A diary inside an existing repository (say, a log kept with a project's
+    # code) uses that repository instead of starting its own.
+    nearest = next(p for p in [path, *path.parents] if p.is_dir())
+    shared_root = gitops.repo_root(nearest)
+
+    if shared_root and args.remote:
+        raise JotlogError(
+            "{0} is inside the git repository at {1}, so the diary will sync "
+            "with that repository's remote; leave out --remote".format(
+                home_relative(path), home_relative(shared_root)))
+
     path.mkdir(parents=True, exist_ok=True)
 
-    gitops.init(path)
+    if not shared_root:
+        gitops.init(path)
 
     cfg = DiaryConfig(
         title=args.title or name,
@@ -223,12 +236,36 @@ def cmd_init(args) -> int:
     if args.remote:
         gitops.add_remote(path, "origin", args.remote)
 
-    gitops.commit_paths(
-        path, [".jotlog", ".gitignore", "README.md"], "Start the diary")
+    to_commit = [".jotlog", ".gitignore", "README.md"]
+
+    # In a project's repository, point the project at its new diary, so
+    # `jotlog new` anywhere in the project finds it.  Never replace a pointer
+    # that is already there: the project may already have chosen a diary.
+    pointer = pointer_file(shared_root) if shared_root else None
+    pointer_existed = pointer is not None and pointer.exists()
+
+    if pointer and not pointer_existed and shared_root != path.resolve():
+        write_pointer(shared_root, path)
+        to_commit.append(os.path.relpath(pointer, path))
+
+    gitops.commit_paths(path, to_commit, "Start the diary")
 
     config.register(name, path, make_default=args.default)
 
     print("Created diary {0!r} at {1}".format(name, home_relative(path)))
+
+    if shared_root:
+        print("It is part of the git repository at {0}: entries are committed "
+              "there and sync with its remote.".format(home_relative(shared_root)))
+
+        if pointer_existed:
+            print("{0} already names a diary for this project, so it was left "
+                  "alone.  Edit it to make jotlog use this one.".format(
+                      home_relative(pointer)))
+
+        else:
+            print("Added {0}, so jotlog uses this diary anywhere in the "
+                  "project.".format(home_relative(pointer)))
 
     if args.remote:
         print("Remote set to {0}.  Run `jotlog sync -d {1}` to publish it.".format(
@@ -335,7 +372,7 @@ def diary_state(path: Path) -> str:
     if not config_file(path).is_file():
         return "not a diary"
 
-    if not (path / ".git").exists():
+    if gitops.repo_root(path) is None:
         return "no git"
 
     st = gitops.status(path)
@@ -372,7 +409,9 @@ def cmd_list(args) -> int:
         layout = last = remote = "-"
 
         if path.is_dir() and config_file(path).is_file():
-            if args.fetch and (path / ".git").exists():
+            in_git = gitops.repo_root(path) is not None
+
+            if args.fetch and in_git:
                 gitops.fetch(path)
 
             diary = Diary(name, path)
@@ -385,7 +424,7 @@ def cmd_list(args) -> int:
             except JotlogError:
                 layout = "?"
 
-            if (path / ".git").exists():
+            if in_git:
                 remotes = gitops.remotes(path)
 
                 if remotes:
@@ -526,6 +565,9 @@ def cmd_new(args) -> int:
         warn("{0}.  Continuing without syncing; run `jotlog sync` later.".format(exc))
         offline = True
 
+    except SyncDeferred as exc:
+        warn("{0}.".format(exc))
+
     if diary.config.layout == "journal":
         result = new_journal(diary, args)
 
@@ -545,7 +587,8 @@ def cmd_new(args) -> int:
     else:
         message = "Add record: {0}".format(args.title)
 
-    gitops.commit_paths(diary.path, [rel], message)
+    if gitops.repo_root(diary.path) is not None:
+        gitops.commit_paths(diary.path, [rel], message)
 
     print("{0} {1}".format("Added" if is_new else "Updated", rel))
 
@@ -554,6 +597,9 @@ def cmd_new(args) -> int:
 
     except RemoteUnreachable as exc:
         warn("saved and committed locally, but {0}.  Run `jotlog sync` later.".format(exc))
+
+    except SyncDeferred as exc:
+        warn("saved and committed locally, but {0}.".format(exc))
 
     return 0
 
@@ -657,7 +703,12 @@ def cmd_sync(args) -> int:
             diary.name))
         return 0
 
-    sync.pull(diary)
+    try:
+        sync.pull(diary)
+
+    except SyncDeferred as exc:
+        warn("{0}.".format(exc))
+
     sync.push(diary)
 
     print("Synced {0!r} with {1}/{2}".format(diary.name, *tgt))

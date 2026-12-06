@@ -12,3 +12,12 @@ class RemoteUnreachable(JotlogError):
     still saved and committed locally, and `jotlog sync` can publish it
     later.
     """
+
+
+class SyncDeferred(JotlogError):
+    """Syncing was put off on purpose, to protect work that isn't jotlog's.
+
+    This happens only for a diary inside a bigger repository (a project's
+    code, say), when pulling or pushing would also move that other work.
+    Like RemoteUnreachable, writing commands warn and carry on.
+    """

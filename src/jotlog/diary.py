@@ -27,6 +27,7 @@ from .tomlutil import boolean, quote
 
 CONFIG_DIR = ".jotlog"
 CONFIG_FILE = "config.toml"
+POINTER_FILE = ".jotlog.toml"
 FORMAT_VERSION = 1
 
 LAYOUTS = {"journal": "entries", "log": "records"}
@@ -36,14 +37,80 @@ def config_file(path) -> Path:
     return Path(path) / CONFIG_DIR / CONFIG_FILE
 
 
+def pointer_file(folder) -> Path:
+    """Where a project says which diary is its own: .jotlog.toml in its top folder.
+
+    It holds one setting, the diary's folder relative to the file:
+
+        diary = "log"
+
+    It is committed with the project, so every clone finds the same diary
+    from any folder in the project, registered or not.
+    """
+
+    return Path(folder) / POINTER_FILE
+
+
+def read_pointer(folder) -> Path:
+    """The diary a folder's .jotlog.toml points to.  Errors if it's no good."""
+
+    pointer = pointer_file(folder)
+
+    try:
+        data = tomllib.loads(pointer.read_text(encoding="utf-8"))
+
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise JotlogError("can't read {0}: {1}".format(pointer, exc))
+
+    target = data.get("diary")
+
+    if not isinstance(target, str) or not target.strip():
+        raise JotlogError('{0} should say which folder is the diary, '
+                          'like: diary = "log"'.format(pointer))
+
+    if Path(target).is_absolute() or target.startswith("~"):
+        raise JotlogError(
+            "{0} points to {1!r}; use a path relative to the file, so it "
+            "works on every machine".format(pointer, target))
+
+    path = (Path(folder) / target).resolve()
+
+    if not config_file(path).is_file():
+        raise JotlogError(
+            "{0} points to {1}, which isn't a diary (was it moved?)".format(
+                pointer, path))
+
+    return path
+
+
+def write_pointer(folder, diary_path) -> Path:
+    """Make folder's .jotlog.toml point to diary_path.  Returns the file."""
+
+    pointer = pointer_file(folder)
+    target = Path(os.path.relpath(Path(diary_path).resolve(), Path(folder).resolve()))
+
+    pointer.write_text(
+        "# Which folder holds this project's jotlog diary.  jotlog run anywhere\n"
+        "# in the project uses it.\n"
+        "diary = {0}\n".format(quote(target.as_posix())),
+        encoding="utf-8")
+
+    return pointer
+
+
 def find_diary_root(start) -> Path | None:
-    """The nearest folder at or above start that is a diary."""
+    """The diary for start: the nearest folder at or above it that is a diary,
+    or that has a .jotlog.toml pointing to one.  Nearest wins.
+    """
 
     start = Path(start).resolve()
 
     for folder in [start, *start.parents]:
         if config_file(folder).is_file():
             return folder
+
+        if pointer_file(folder).is_file():
+            return read_pointer(folder)
 
     return None
 

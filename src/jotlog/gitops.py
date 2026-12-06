@@ -12,7 +12,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from .errors import JotlogError, RemoteUnreachable
+from .errors import JotlogError, RemoteUnreachable, SyncDeferred
 
 log = logging.getLogger("jotlog.git")
 
@@ -42,6 +42,27 @@ def run(path, *args, check=True) -> subprocess.CompletedProcess:
 
 def init(path) -> None:
     run(path, "init", "-q", "-b", "main")
+
+
+def repo_root(path) -> Path | None:
+    """The top folder of the repository path is in, or None if it isn't in one.
+
+    A diary is usually its own repository (the root is the diary folder), but
+    it can also be a folder inside a bigger one, such as a project's code.
+    """
+
+    proc = run(path, "rev-parse", "--show-toplevel", check=False)
+
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+
+    return Path(proc.stdout.strip()).resolve()
+
+
+# Pathspecs for "everything in the repository except the folder git runs in,
+# and the .jotlog.toml at the top that points to it".  git runs in the diary's
+# folder, so this means "everything that isn't jotlog's".
+OUTSIDE = (":/", ":(exclude).", ":(top,exclude).jotlog.toml")
 
 
 def clone(url: str, dest) -> None:
@@ -90,13 +111,42 @@ def commit_paths(path, paths, message: str) -> bool:
     if unchanged and has_commits(path):
         return False
 
-    if has_commits(path):
-        run(path, "commit", "-q", "-m", message, "--", *paths)
-
-    else:
-        run(path, "commit", "-q", "-m", message)
+    # Always name the paths, even for the first commit: in a repository the
+    # diary shares, anything else already staged is someone else's work.
+    run(path, "commit", "-q", "-m", message, "--", *paths)
 
     return True
+
+
+def has_local_changes_outside(path) -> bool:
+    """Are tracked files outside this folder changed but not committed?"""
+
+    proc = run(path, "status", "--porcelain", "--untracked-files=no", "--",
+               *OUTSIDE, check=False)
+
+    return bool(proc.stdout.strip())
+
+
+def has_unpushed_commits_outside(path, remote: str) -> bool:
+    """Is there a commit not yet on remote that touches files outside this folder?"""
+
+    proc = run(path, "rev-list", "-n", "1", "HEAD", "--not",
+               "--remotes={0}".format(remote), "--", *OUTSIDE, check=False)
+
+    return bool(proc.stdout.strip())
+
+
+def pull_fast_forward(path, remote: str, branch: str) -> None:
+    """Bring in remote changes only if that needs no merge or rebase."""
+
+    proc = run(path, "pull", "--ff-only", "-q", remote, branch, check=False)
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip().splitlines() or ["git refused"]
+
+        raise SyncDeferred(
+            "couldn't fast-forward to {0}/{1} ({2}); run `git pull` yourself "
+            "when you are ready".format(remote, branch, detail[-1]))
 
 
 def remote_has_branch(path, remote: str, branch: str) -> bool:
@@ -145,12 +195,17 @@ def fetch(path) -> None:
 
 
 def status(path) -> dict:
-    """Local view of a diary's state.  Never touches the network."""
+    """Local view of a diary's state.  Never touches the network.
 
-    dirty = bool(run(path, "status", "--porcelain", check=False).stdout.strip())
+    Only the diary's own folder counts, so in a repository the diary shares
+    with other files, changes to those files don't make the diary look busy.
+    """
+
+    dirty = bool(run(path, "status", "--porcelain", "--", ".",
+                     check=False).stdout.strip())
 
     counts = run(path, "rev-list", "--left-right", "--count", "HEAD...@{upstream}",
-                 check=False)
+                 "--", ".", check=False)
 
     ahead = behind = None
 

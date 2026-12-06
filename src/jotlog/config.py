@@ -168,7 +168,8 @@ def resolve_diary(requested: str | None = None, cwd=None) -> tuple[str, Path]:
     """Decide which diary a command applies to.
 
     In order: the -d/--diary option, $JOTLOG_DIARY, the diary whose
-    folder you are inside, the default diary, the only diary there is.
+    folder you are inside (or that a .jotlog.toml at or above you points
+    to), the default diary, the only diary there is.
     """
 
     from .diary import find_diary_root
