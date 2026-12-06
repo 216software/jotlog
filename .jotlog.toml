@@ -1,0 +1,3 @@
+# Which folder holds this project's jotlog diary.  jotlog run anywhere
+# in the project uses it.
+diary = "jotlog"
