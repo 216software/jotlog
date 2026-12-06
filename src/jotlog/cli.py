@@ -193,11 +193,43 @@ you can read and edit them with any tool.
 """
 
 
+def already_registered(name: str, path: Path) -> str:
+    """Why `init NAME` can't go ahead when NAME is in the registry, and what to do.
+
+    The registry outlives the folders it lists, so say whether the folder is
+    still there: a missing one usually means a leftover entry.
+    """
+
+    where = home_relative(path)
+    remove = "`jotlog remove {0}`".format(name)
+
+    head = ("the registry ({0}) already has a diary named {1!r}, at {2}.\n".format(
+        home_relative(config.config_path()), name, where))
+
+    if not path.exists():
+        return head + (
+            "That folder is missing, so the entry is probably left over.  "
+            "Run {0} to drop it, then try again.".format(remove))
+
+    if not config_file(path).is_file():
+        return head + (
+            "That folder is there, but it isn't a diary any more.  Run {0} to "
+            "drop the entry (it leaves the folder alone), then try again.".format(
+                remove))
+
+    return head + (
+        "That folder is there and is still a diary.  Choose another name, or "
+        "run {0} first if you mean to replace it (it only forgets the diary; "
+        "its files stay where they are).".format(remove))
+
+
 def cmd_init(args) -> int:
     name = config.validate_name(args.name)
 
-    if name in config.load_registry().diaries:
-        raise JotlogError("a diary named {0!r} already exists".format(name))
+    registered = config.load_registry().diaries.get(name)
+
+    if registered is not None:
+        raise JotlogError(already_registered(name, registered))
 
     path = Path(args.path).expanduser().resolve() if args.path else Path.cwd() / name
 

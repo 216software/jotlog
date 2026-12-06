@@ -38,7 +38,35 @@ def test_init_refuses_a_nonempty_folder_and_a_duplicate_name(tmp_path, jot, make
     code, out, err = jot("init", "one", "--path", str(tmp_path / "other"))
 
     assert code == 1
-    assert "already exists" in err
+    assert "registry" in err and "already has a diary named 'one'" in err
+    assert "is still a diary" in err and "jotlog remove one" in err
+
+
+def test_init_explains_a_leftover_registry_entry(tmp_path, jot, make_diary):
+    import shutil
+
+    shutil.rmtree(make_diary("gone"))
+
+    code, out, err = jot("init", "gone", "--path", str(tmp_path / "gone"))
+
+    assert code == 1
+    assert "already has a diary named 'gone'" in err
+    assert "missing" in err and "jotlog remove gone" in err
+
+    assert jot("remove", "gone")[0] == 0
+    assert jot("init", "gone", "--path", str(tmp_path / "gone"))[0] == 0
+
+
+def test_init_notices_a_registered_folder_that_is_no_longer_a_diary(tmp_path, jot,
+                                                                    make_diary):
+    import shutil
+
+    shutil.rmtree(make_diary("emptied") / ".jotlog")
+
+    code, out, err = jot("init", "emptied", "--path", str(tmp_path / "elsewhere"))
+
+    assert code == 1
+    assert "isn't a diary any more" in err
 
 
 def test_list_shows_every_diary_with_state(tmp_path, jot, make_diary):
