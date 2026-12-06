@@ -2,6 +2,8 @@ import os
 import stat
 import sys
 
+import pytest
+
 from conftest import git
 
 from jotlog import config
@@ -393,3 +395,29 @@ def test_unknown_command_runs_a_jotlog_dash_program_from_path(tmp_path, jot, mon
     from jotlog import cli
 
     assert cli.main(["hello", "world"]) == 7
+
+
+def test_help_matches_dash_h(jot, capsys):
+    code, out, err = jot("help")
+    assert code == 0 and "COMMAND" in out
+
+    for argv, topic in ((["-h"], []), (["new", "-h"], ["new"])):
+        with pytest.raises(SystemExit):
+            jot(*argv)
+        dash_h = capsys.readouterr().out
+
+        assert jot("help", *topic)[1] == dash_h
+
+
+def test_help_for_an_add_on_command_and_an_unknown_one(tmp_path, jot, monkeypatch):
+    script = tmp_path / "bin" / "jotlog-report"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\necho \"report help: $*\"\n")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", "{0}:{1}".format(script.parent, os.environ["PATH"]))
+
+    assert jot("help", "report")[0] == 0     # its output goes straight to the terminal
+
+    code, out, err = jot("help", "nope")
+    assert code == 1
+    assert "no command named 'nope'" in err and "new" in err

@@ -852,7 +852,33 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("sync", cmd_sync, "pull from and push to the diary's remote", parents=[pick])
 
+    p = add("help", cmd_help, "show help for jotlog, or for one command")
+    p.add_argument("topic", nargs="?", metavar="COMMAND",
+                   help="the command to explain, e.g. new")
+
     return parser
+
+
+def cmd_help(args) -> int:
+    parser = build_parser()
+    commands = parser._subparsers._group_actions[0].choices
+
+    if not args.topic:
+        parser.print_help()
+        return 0
+
+    if args.topic in commands:
+        commands[args.topic].print_help()
+        return 0
+
+    # An add-on command (`jotlog-foo`, see main) explains itself.
+    external = shutil.which("jotlog-" + args.topic)
+
+    if external:
+        return subprocess.call([external, "--help"])
+
+    raise JotlogError("no command named {0!r}.  The commands are: {1}".format(
+        args.topic, ", ".join(commands)))
 
 
 def main(argv=None) -> int:

@@ -109,6 +109,7 @@ A command applies to the first of these that exists:
 | `jotlog recent [-n N]` | list recent entries |
 | `jotlog search PATTERN` | case-insensitive search (`--regex`, `-C` for context, `--limit`, `--offset`) |
 | `jotlog sync` | pull, then push |
+| `jotlog help [COMMAND]` | show help, for jotlog or for one command (same as `-h`) |
 
 Unknown commands run an executable named `jotlog-<command>` from your `PATH`,
 the way git does, so you can add your own (`jotlog report` runs `jotlog-report`).
