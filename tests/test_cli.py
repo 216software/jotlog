@@ -26,7 +26,42 @@ def test_init_defaults_to_a_folder_named_after_the_diary(tmp_path, jot):
     code, out, err = jot("init", "garden")
 
     assert code == 0, err
-    assert (tmp_path / "garden/.jotlog/config.toml").is_file()
+    assert (tmp_path / "garden-jotlog/.jotlog/config.toml").is_file()
+    assert "garden" in config.load_registry().diaries
+
+
+@pytest.mark.parametrize("name", ["jotlog", "devlog-jotlog", "myjotlog", "JotLogNotes"])
+def test_init_does_not_add_the_suffix_to_a_name_that_mentions_jotlog(tmp_path, jot, name):
+    assert jot("init", name)[0] == 0
+    assert (tmp_path / name / ".jotlog/config.toml").is_file()
+
+
+def test_list_drops_the_suffix_and_commands_accept_either_name(tmp_path, jot):
+    jot("init", "devlog-jotlog")
+    jot("init", "garden")
+
+    out = jot("list")[1]
+    names = [line.split()[1] if line.startswith("*") else line.split()[0]
+             for line in out.splitlines()[1:]]
+
+    assert names == ["devlog", "garden"]
+    assert jot("list", "--paths")[1].startswith("devlog-jotlog\t")   # exact, for scripts
+
+    assert jot("where", "devlog")[1].strip().endswith("devlog-jotlog")
+    assert jot("default", "devlog")[0] == 0
+    assert config.load_registry().default == "devlog-jotlog"
+    assert jot("remove", "devlog")[0] == 0
+    assert "devlog-jotlog" not in config.load_registry().diaries
+
+
+def test_list_keeps_the_suffix_when_the_short_name_is_another_diary(tmp_path, jot):
+    jot("init", "notes", "--path", str(tmp_path / "a"))
+    jot("init", "notes-jotlog", "--path", str(tmp_path / "b"))
+
+    out = jot("list")[1]
+
+    assert "notes-jotlog" in out
+    assert jot("where", "notes")[1].strip() == str((tmp_path / "a").resolve())
 
 
 def test_init_refuses_a_nonempty_folder_and_a_duplicate_name(tmp_path, jot, make_diary):

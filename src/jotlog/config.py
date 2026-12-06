@@ -109,6 +109,38 @@ def save_registry(reg: Registry) -> None:
             os.unlink(tmp)
 
 
+# A diary's folder is named NAME-jotlog, so in a project it is plain which
+# folder is jotlog's.  Listings drop the suffix again, and commands accept a
+# name with or without it.
+SUFFIX = "-jotlog"
+
+
+def folder_name(name: str) -> str:
+    """The folder `jotlog init NAME` creates: NAME-jotlog, unless NAME already
+    mentions jotlog."""
+
+    return name if "jotlog" in name.casefold() else name + SUFFIX
+
+
+def short_name(name: str) -> str:
+    """name without a trailing -jotlog, for listings."""
+
+    if name.endswith(SUFFIX) and len(name) > len(SUFFIX):
+        return name[:-len(SUFFIX)]
+
+    return name
+
+
+def lookup(reg: "Registry", name: str) -> str | None:
+    """The registered name meant by name: itself, or name-jotlog."""
+
+    for candidate in (name, name + SUFFIX):
+        if candidate in reg.diaries:
+            return candidate
+
+    return None
+
+
 def register(name: str, path, make_default: bool = False) -> None:
     validate_name(name)
     path = Path(path).resolve()
@@ -133,9 +165,12 @@ def register(name: str, path, make_default: bool = False) -> None:
 
 def unregister(name: str) -> Path:
     reg = load_registry()
+    found = lookup(reg, name)
 
-    if name not in reg.diaries:
+    if found is None:
         raise JotlogError("no diary named {0!r}.  {1}".format(name, known_hint(reg)))
+
+    name = found
 
     path = reg.diaries.pop(name)
 
@@ -149,9 +184,12 @@ def unregister(name: str) -> Path:
 
 def set_default(name: str) -> None:
     reg = load_registry()
+    found = lookup(reg, name)
 
-    if name not in reg.diaries:
+    if found is None:
         raise JotlogError("no diary named {0!r}.  {1}".format(name, known_hint(reg)))
+
+    name = found
 
     reg.default = name
     save_registry(reg)
@@ -179,8 +217,10 @@ def resolve_diary(requested: str | None = None, cwd=None) -> tuple[str, Path]:
     requested = requested or os.environ.get("JOTLOG_DIARY")
 
     if requested:
-        if requested in reg.diaries:
-            return requested, reg.diaries[requested]
+        found = lookup(reg, requested)
+
+        if found is not None:
+            return found, reg.diaries[found]
 
         raise JotlogError("no diary named {0!r}.  {1}".format(
             requested, known_hint(reg)))

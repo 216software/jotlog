@@ -231,7 +231,11 @@ def cmd_init(args) -> int:
     if registered is not None:
         raise JotlogError(already_registered(name, registered))
 
-    path = Path(args.path).expanduser().resolve() if args.path else Path.cwd() / name
+    if args.path:
+        path = Path(args.path).expanduser().resolve()
+
+    else:
+        path = Path.cwd() / config.folder_name(name)
 
     if path.exists() and any(path.iterdir()):
         raise JotlogError("{0} already exists and isn't empty".format(path))
@@ -422,6 +426,16 @@ def diary_state(path: Path) -> str:
     return ", ".join(parts) or "clean"
 
 
+def list_name(name: str, reg) -> str:
+    """name as `jotlog list` shows it: without a trailing -jotlog, unless that
+    is also the name of another diary (then the short name would mean that one).
+    """
+
+    short = config.short_name(name)
+
+    return name if short != name and short in reg.diaries else short
+
+
 def cmd_list(args) -> int:
     reg = config.load_registry()
 
@@ -466,7 +480,7 @@ def cmd_list(args) -> int:
         marker = "*" if name == reg.default else " "
 
         rows.append((
-            "{0} {1}".format(marker, name), layout, last,
+            "{0} {1}".format(marker, list_name(name, reg)), layout, last,
             diary_state(path), home_relative(path), remote))
 
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
@@ -834,7 +848,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("init", cmd_init, "create a new diary")
     p.add_argument("name")
-    p.add_argument("--path", help="where to create it (default: ./NAME)")
+    p.add_argument("--path", help="where to create it (default: ./NAME-jotlog, "
+                   "or ./NAME if the name already has jotlog in it)")
     p.add_argument("--layout", choices=sorted(LAYOUTS), default="journal",
                    help="journal: one file per day; log: one file per record")
     p.add_argument("--per-author", action="store_true",

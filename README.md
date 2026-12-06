@@ -30,7 +30,7 @@ pipx install .          # or: pip install .
 ## Quick start
 
 ```
-jotlog init journal              # create a diary in ./journal and register it
+jotlog init journal              # create a diary in ./journal-jotlog and register it
 jotlog new                       # opens $EDITOR on today's entry
 jotlog new -m "Planted tomatoes" # or add a line without opening an editor
 jotlog recent                    # what you wrote lately
@@ -100,9 +100,16 @@ A command applies to the first of these that exists:
 4. the default diary (`jotlog default NAME`)
 5. the only diary you have
 
+`jotlog init NAME` puts the diary in a folder named `NAME-jotlog` (or just
+`NAME`, if the name already has "jotlog" in it), so in a project it is plain
+which folder is jotlog's. `--path` puts it anywhere you like instead.
+`jotlog list` shows names without the `-jotlog` ending, and every command
+accepts a name with or without it: `-d devlog` and `-d devlog-jotlog` mean the
+same diary.
+
 | Command | What it does |
 | --- | --- |
-| `jotlog init NAME` | create a diary (`--layout`, `--per-author`, `--remote URL`, `--path`) |
+| `jotlog init NAME` | create a diary in `./NAME-jotlog` (`--layout`, `--per-author`, `--remote URL`, `--path`) |
 | `jotlog clone URL` | copy a diary from a remote and register it |
 | `jotlog add PATH` | register a folder you already have; adds settings if it has none |
 | `jotlog remove NAME` | forget a diary (never deletes files) |
@@ -142,11 +149,11 @@ development log kept next to a project's code:
 
 ```
 cd ~/src/myproject
-jotlog init devlog --path log
+jotlog init devlog
 ```
 
-jotlog sees that `log/` is inside an existing git repository, so it doesn't
-start a new one. Entries are committed to the project's repository, on
+This creates `devlog-jotlog/`. jotlog sees that it is inside an existing git
+repository, so it doesn't start a new one. Entries are committed to the project's repository, on
 whatever branch is checked out, and sync with the project's remote. Each
 commit contains only the entry, never your other changes.
 
@@ -154,7 +161,7 @@ commit contains only the entry, never your other changes.
 the diary:
 
 ```toml
-diary = "log"    # relative to this file
+diary = "devlog-jotlog"    # relative to this file
 ```
 
 It is committed with the project, so `jotlog new` run anywhere in the project
