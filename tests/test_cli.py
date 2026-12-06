@@ -421,3 +421,46 @@ def test_help_for_an_add_on_command_and_an_unknown_one(tmp_path, jot, monkeypatc
     code, out, err = jot("help", "nope")
     assert code == 1
     assert "no command named 'nope'" in err and "new" in err
+
+
+@pytest.fixture
+def typed_records(jot, make_diary, monkeypatch):
+    make_diary("rentals", "--layout", "log")
+
+    for when, title, kind in (
+            ("2026-03-01T09:00", "Rent 2B", "rent"),
+            ("2026-03-02T09:00", "Gate hinge 2B", "repair"),
+            ("2026-04-01T09:00", "Rent 2B April", "Rent"),
+            ("2026-04-03T09:00", "Called the plumber", None)):
+        monkeypatch.setenv("JOTLOG_NOW", when)
+        assert jot("new", title, *(["--type", kind] if kind else []))[0] == 0
+
+
+def test_types_counts_each_spelling_and_the_untyped(typed_records, jot):
+    code, out, err = jot("types")
+
+    assert code == 0, err
+    assert out.splitlines() == [
+        "COUNT  TYPE    LAST",
+        "    1  rent    2026-03-01",
+        "    1  Rent    2026-04-01",
+        "    1  repair  2026-03-02",
+        "    1  (none)  -",
+    ]
+
+
+def test_types_with_none_yet(jot, make_diary):
+    make_diary("rentals", "--layout", "log")
+
+    assert "No types used yet" in jot("types")[1]
+
+
+def test_recent_and_search_filter_by_type_in_any_case(typed_records, jot):
+    out = jot("recent", "--type", "RENT")[1]
+    assert "Rent 2B" in out and "Rent 2B April" in out and "Gate" not in out
+
+    out = jot("recent", "--type", "rent", "--type", "repair")[1]
+    assert len(out.splitlines()) == 3 and "plumber" not in out
+
+    out = jot("search", "2b", "--type", "repair")[1]
+    assert out.splitlines() == ["2026-03-02  repair        Gate hinge 2B"]

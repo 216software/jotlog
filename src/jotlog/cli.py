@@ -676,12 +676,59 @@ def cmd_show(args) -> int:
     return 0
 
 
+def of_types(entries_, types) -> list:
+    """Only the entries whose type is one of types (any case); all if types is empty."""
+
+    if not types:
+        return list(entries_)
+
+    wanted = {t.casefold() for t in types}
+
+    return [e for e in entries_ if e.kind.casefold() in wanted]
+
+
 def cmd_recent(args) -> int:
     diary = get_diary(args)
     layout = diary.config.layout
+    found = of_types(diary.entries(), args.type)
 
-    for entry in diary.entries()[-args.number:] if args.number > 0 else []:
+    for entry in found[-args.number:] if args.number > 0 else []:
         print(row_text(entry, layout))
+
+    return 0
+
+
+def cmd_types(args) -> int:
+    diary = get_diary(args)
+    counts: dict[str, int] = {}
+    last: dict[str, str] = {}
+    untyped = 0
+
+    for entry in diary.entries():
+        if not entry.kind:
+            untyped += 1
+            continue
+
+        counts[entry.kind] = counts.get(entry.kind, 0) + 1
+        last[entry.kind] = max(last.get(entry.kind, ""), str(entry.date))
+
+    if not counts:
+        print("No types used yet in {0!r}.  Give a record one with "
+              "`jotlog new TITLE --type KIND`.".format(diary.name))
+        return 0
+
+    rows = [("COUNT", "TYPE", "LAST")]
+    rows += [(str(counts[k]), k, last[k])
+             for k in sorted(counts, key=lambda k: (-counts[k], k.casefold()))]
+
+    if untyped:
+        rows.append((str(untyped), "(none)", "-"))
+
+    widths = [max(len(r[i]) for r in rows) for i in range(3)]
+
+    for count, kind, date in rows:
+        print("{0}  {1}  {2}".format(
+            count.rjust(widths[0]), kind.ljust(widths[1]), date).rstrip())
 
     return 0
 
@@ -699,7 +746,7 @@ def cmd_search(args) -> int:
 
     skipped = shown = 0
 
-    for entry in reversed(diary.entries()):
+    for entry in reversed(of_types(diary.entries(), args.type)):
         text = (entry.title + "\n" + entry.body) if layout == "log" else entry.body
         match = regex.search(text)
 
@@ -759,6 +806,10 @@ def build_parser() -> argparse.ArgumentParser:
     pick = argparse.ArgumentParser(add_help=False)
     pick.add_argument("-d", "--diary", metavar="NAME",
                       help="which diary to use")
+
+    kinds = argparse.ArgumentParser(add_help=False)
+    kinds.add_argument("--type", action="append", metavar="KIND",
+                       help="only records of this type (any case); may be repeated")
 
     offline = argparse.ArgumentParser(add_help=False)
     offline.add_argument("--offline", action="store_true",
@@ -826,7 +877,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="title of the record (log layout)")
     p.add_argument("--date", metavar="YYYY-MM-DD")
     p.add_argument("-m", "--message", help="the text, instead of opening an editor")
-    p.add_argument("--type", help="log layout: kind of record, e.g. repair")
+    p.add_argument("--type", help="log layout: kind of record, e.g. repair; any "
+                   "word you like (`jotlog types` lists the ones in use)")
     p.add_argument("--tag", action="append", help="log layout: may be repeated")
     p.add_argument("--field", action="append", metavar="KEY=VALUE",
                    help="log layout: extra data, e.g. amount=1200; may be repeated")
@@ -838,10 +890,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="a date, or the start of a filename")
     p.add_argument("--raw", action="store_true", help="include the front matter")
 
-    p = add("recent", cmd_recent, "list recent entries", parents=[pick])
+    p = add("recent", cmd_recent, "list recent entries", parents=[pick, kinds])
     p.add_argument("-n", "--number", type=int, default=5)
 
-    p = add("search", cmd_search, "search entries", parents=[pick])
+    p = add("types", cmd_types, "list the record types a diary uses, with counts",
+            parents=[pick])
+
+    p = add("search", cmd_search, "search entries", parents=[pick, kinds])
     p.add_argument("pattern")
     p.add_argument("--regex", action="store_true",
                    help="treat the pattern as a regular expression")

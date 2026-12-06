@@ -76,6 +76,11 @@ records/2026/03/2026-03-04T0930-rent-received-unit-2b.md
 `--field KEY=VALUE` stores extra structured data in the record's front matter.
 Numbers and booleans are stored as numbers and booleans.
 
+`--type` is any word you like; there is no fixed list. `jotlog types` shows the
+ones a diary uses (handy for spotting `repair` next to `repairs`), and
+`jotlog recent --type rent` or `jotlog search hinge --type repair` narrows to
+one type, in any case. `--type` may be repeated to include several.
+
 ## Many diaries
 
 jotlog keeps a small list of your diaries on each machine, in
@@ -106,8 +111,9 @@ A command applies to the first of these that exists:
 | `jotlog where [NAME]` | print a diary's folder, e.g. `cd "$(jotlog where rentals)"` |
 | `jotlog new` | add an entry or record |
 | `jotlog show [REF]` | show the latest entry, or one by date or filename start (`--raw` for the file) |
-| `jotlog recent [-n N]` | list recent entries |
-| `jotlog search PATTERN` | case-insensitive search (`--regex`, `-C` for context, `--limit`, `--offset`) |
+| `jotlog recent [-n N]` | list recent entries (`--type KIND` for one type only) |
+| `jotlog search PATTERN` | case-insensitive search (`--regex`, `-C` for context, `--limit`, `--offset`, `--type KIND`) |
+| `jotlog types` | list the record types a diary uses, with how many and when last used |
 | `jotlog sync` | pull, then push |
 | `jotlog help [COMMAND]` | show help, for jotlog or for one command (same as `-h`) |
 
