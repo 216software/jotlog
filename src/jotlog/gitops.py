@@ -136,6 +136,20 @@ def has_unpushed_commits_outside(path, remote: str) -> bool:
     return bool(proc.stdout.strip())
 
 
+def remote_has_new_commits(path, remote: str, branch: str) -> bool:
+    """Does the remote's branch have commits we don't?  Fetches to find out,
+    which leaves local branches and files alone."""
+
+    proc = run(path, "fetch", "-q", remote, branch, check=False)
+
+    if proc.returncode != 0:
+        raise RemoteUnreachable("can't fetch from remote {0!r}: {1}".format(
+            remote, (proc.stderr or proc.stdout).strip()))
+
+    return run(path, "merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD",
+               check=False).returncode != 0
+
+
 def pull_fast_forward(path, remote: str, branch: str) -> None:
     """Bring in remote changes only if that needs no merge or rebase."""
 

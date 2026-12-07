@@ -6,13 +6,15 @@ shares the repository's history and remote, so syncing is careful never to
 move anyone else's work:
 
 * it pulls only when that is a fast-forward and there are no uncommitted
-  changes to other files, so it never rebases or merges your code;
+  changes to other files, so it never rebases or merges your code (with
+  such changes, it only fetches, and holds back if there is something new);
 * it pushes only when every unpushed commit is the diary's own, so it never
   publishes your code before you do, and only to a branch the remote already
   has.
 
-When it holds back it raises SyncDeferred, which writing commands report as
-a warning: the entry is always saved and committed.
+When it holds back it raises SyncDeferred.  If that happens to a pull,
+`jotlog new` stops before writing anything; if to a push, it warns, and the
+entry is already saved and committed.
 """
 
 from __future__ import annotations
@@ -77,13 +79,16 @@ def pull(diary: Diary, offline: bool = False) -> bool:
     if not in_shared_repo(diary):
         return gitops.pull(diary.path, *tgt)
 
-    if gitops.has_local_changes_outside(diary.path):
-        raise SyncDeferred(
-            "didn't pull, because files outside the diary have uncommitted "
-            "changes")
-
     if not gitops.remote_has_branch(diary.path, *tgt):
         return False
+
+    if gitops.has_local_changes_outside(diary.path):
+        if not gitops.remote_has_new_commits(diary.path, *tgt):
+            return False
+
+        raise SyncDeferred(
+            "didn't pull the new commits on {0}/{1}, because files outside the "
+            "diary have uncommitted changes".format(*tgt))
 
     gitops.pull_fast_forward(diary.path, *tgt)
 

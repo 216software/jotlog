@@ -604,15 +604,16 @@ def cmd_new(args) -> int:
     diary = get_diary(args)
     offline = args.offline
 
+    # Writing on top of a stale copy invites a conflict, so if we can't pull,
+    # stop before creating or editing anything.
     try:
         sync.pull(diary, offline)
 
-    except RemoteUnreachable as exc:
-        warn("{0}.  Continuing without syncing; run `jotlog sync` later.".format(exc))
-        offline = True
-
-    except SyncDeferred as exc:
-        warn("{0}.".format(exc))
+    except (RemoteUnreachable, SyncDeferred) as exc:
+        raise JotlogError(
+            "can't pull recent edits, so nothing was written: {0}.\n"
+            "Fix that and try again, or use --offline to write anyway "
+            "(which risks a conflict later).".format(exc))
 
     if diary.config.layout == "journal":
         result = new_journal(diary, args)

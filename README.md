@@ -132,7 +132,10 @@ the way git does, so you can add your own (`jotlog report` runs `jotlog-report`)
 * A diary syncs with its `origin` remote (or the remote named in its settings).
   `jotlog new` pulls first and pushes afterwards. A diary with no remote just
   works locally. `--offline` skips syncing for one command.
-* If the network is down, your entry is still saved and committed; jotlog warns
+* If `jotlog new` can't pull (the network is down, say), it stops with an error
+  before writing anything, so you don't write on top of a stale copy. Use
+  `--offline` to write anyway, then run `jotlog sync` later.
+* If only the push fails, your entry is still saved and committed; jotlog warns
   and you run `jotlog sync` later.
 * Anyone who can push to the repository can write to the diary. Access control
   is whatever your git host provides, so for shared diaries use a private
@@ -171,11 +174,13 @@ leaves it alone. If it points to a folder that isn't a diary, jotlog stops with
 an error rather than falling back to your default diary.
 
 Because the diary shares the repository with your code, syncing holds back
-whenever it would also move your work, and warns instead (the entry is still
-saved and committed):
+whenever it would also move your work. If it has to hold back a pull,
+`jotlog new` stops without writing (`--offline` overrides); if a push, it warns
+(the entry is still saved and committed):
 
 * it **pulls only by fast-forward**, and not at all while files outside the
-  diary have uncommitted changes, so it never merges or rebases your code;
+  diary have uncommitted changes, so it never merges or rebases your code. In
+  that case it fetches, and holds back only if the remote has new commits;
 * it **pushes only when every unpushed commit is the diary's own**, so your
   code is never published before you push it yourself. Entries held back this
   way go out the next time you `git push`;

@@ -66,9 +66,28 @@ def test_new_commits_only_the_entry_and_pushes_it(project, devlog, jot, bare_rem
     assert git(project, "show", "--name-only", "--format=", "HEAD") == \
         "log/entries/2026/03/2026-03-04.md"
     assert git(project, "diff", "--cached", "--name-only") == "code.py"
-    # The uncommitted code change held back the pull, but not the push.
-    assert "didn't pull" in err
+    # Uncommitted code is no obstacle when the remote has nothing new.
+    assert err == ""
     assert remote_log(bare_remote)[0] == "Add entry for 2026-03-04"
+
+
+def test_new_stops_when_uncommitted_code_prevents_the_pull(
+        project, devlog, other_clone, jot):
+    jot("sync", "-d", "devlog")
+    git(other_clone, "pull", "-q")
+    (other_clone / "other.py").write_text("x = 1\n")
+    git(other_clone, "add", "other.py")
+    git(other_clone, "commit", "-q", "-m", "Someone else's change")
+    git(other_clone, "push", "-q")
+    (project / "code.py").write_text("print('half done')\n")
+    head = git(project, "rev-parse", "HEAD")
+
+    code, out, err = jot("new", "-d", "devlog", "-m", "not written")
+
+    assert code == 1
+    assert "can't pull recent edits" in err and "uncommitted changes" in err
+    assert not (devlog / "entries").exists()
+    assert git(project, "rev-parse", "HEAD") == head
 
 
 def test_unpushed_code_commits_hold_back_the_push(project, devlog, jot, bare_remote):
@@ -113,14 +132,15 @@ def test_pull_only_fast_forwards(project, devlog, other_clone, jot, bare_remote)
 
     code, out, err = jot("new", "-d", "devlog", "-m", "second")
 
-    assert code == 0, err
+    assert code == 1
     assert "couldn't fast-forward" in err
-    assert git(project, "rev-parse", "HEAD~1") == mine
+    assert git(project, "rev-parse", "HEAD") == mine
 
 
 def test_entries_follow_an_unpushed_branch(project, devlog, jot, bare_remote):
     jot("sync", "-d", "devlog")
     git(project, "switch", "-q", "-c", "feature")
+    (project / "code.py").write_text("print('wip')\n")   # nothing to pull, so no error
 
     code, out, err = jot("new", "-d", "devlog", "-m", "on a branch")
 

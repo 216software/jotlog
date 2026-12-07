@@ -90,15 +90,20 @@ def test_offline_neither_pulls_nor_pushes(tmp_path, jot, bare_remote):
     assert "1 to push" not in jot("list")[1]
 
 
-def test_unreachable_remote_never_loses_your_entry(tmp_path, jot, make_diary):
+def test_unreachable_remote_stops_new_unless_offline(tmp_path, jot, make_diary):
     path = make_diary("a")
     git(path, "remote", "add", "origin", str(tmp_path / "does-not-exist.git"))
 
-    code, out, err = jot("new", "-m", "still saved locally")
+    code, out, err = jot("new", "-m", "not written")
 
-    assert code == 0
-    assert "warning" in err and "can't reach remote" in err
-    assert "jotlog sync" in err
+    assert code == 1
+    assert "can't pull recent edits" in err and "can't reach remote" in err
+    assert "--offline" in err
+    assert not (path / "entries").exists()
+
+    code, out, err = jot("new", "--offline", "-m", "still saved locally")
+
+    assert code == 0, err
     assert "still saved locally" in (path / "entries/2026/03/2026-03-04.md").read_text()
     assert git(path, "log", "-1", "--format=%s") == "Add entry for 2026-03-04"
 

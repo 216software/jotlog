@@ -8,9 +8,9 @@ class JotlogError(Exception):
 class RemoteUnreachable(JotlogError):
     """The remote couldn't be contacted (network down, wrong address...).
 
-    Writing commands treat this as a warning, not a failure: the entry is
-    still saved and committed locally, and `jotlog sync` can publish it
-    later.
+    `jotlog new` fails if this stops its pull.  If it stops the push, that is
+    only a warning: the entry is already saved and committed locally, and
+    `jotlog sync` can publish it later.
     """
 
 
@@ -19,5 +19,6 @@ class SyncDeferred(JotlogError):
 
     This happens only for a diary inside a bigger repository (a project's
     code, say), when pulling or pushing would also move that other work.
-    Like RemoteUnreachable, writing commands warn and carry on.
+    Like RemoteUnreachable, it fails `jotlog new` when it stops the pull, and
+    is only a warning when it stops the push.
     """
